@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quant Trading Platform - Quant Trading UI</title>
+    <script src="https://unpkg.com/vue@3.4.21/dist/vue.global.prod.js"></script>
+    <script src="https://unpkg.com/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        body { background: #0a0e17; color: #e2e8f0; }
+        .glass { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(99, 102, 241, 0.15); }
+        .glass-hover:hover { border-color: rgba(99, 102, 241, 0.4); box-shadow: 0 0 20px rgba(99, 102, 241, 0.1); }
+        .gradient-text { background: linear-gradient(135deg, #6366f1, #a78bfa, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .btn-primary { background: linear-gradient(135deg, #6366f1, #8b5cf6); transition: all 0.3s; }
+        .btn-primary:hover { box-shadow: 0 0 20px rgba(99, 102, 241, 0.4); transform: translateY(-1px); }
+        .btn-danger { background: linear-gradient(135deg, #ef4444, #f97316); }
+        .btn-success { background: linear-gradient(135deg, #10b981, #06b6d4); }
+        .stat-card { transition: all 0.3s; }
+        .stat-card:hover { transform: translateY(-4px); box-shadow: 0 8px 30px rgba(99, 102, 241, 0.15); }
+        .nav-item { transition: all 0.2s; cursor: pointer; }
+        .nav-item:hover { background: rgba(99, 102, 241, 0.1); }
+        .nav-item.active { background: rgba(99, 102, 241, 0.15); border-left: 3px solid #6366f1; color: #a78bfa; }
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+        input, select, textarea {
+            background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(99, 102, 241, 0.2);
+            color: #e2e8f0; border-radius: 8px; padding: 10px 14px; outline: none; transition: border-color 0.2s;
+        }
+        input:focus, select:focus, textarea:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.3); border-radius: 3px; }
+        .modal-overlay { background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); }
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .loading-spinner { border: 3px solid rgba(99, 102, 241, 0.2); border-top: 3px solid #6366f1; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .chat-message { animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+<div id="app">
+    <!-- Sidebar -->
+    <div class="fixed left-0 top-0 h-full w-64 glass z-50 flex flex-col">
+        <div class="p-6 border-b border-indigo-500/10">
+            <h1 class="text-xl font-bold gradient-text">📊 Quant Trading Platform</h1>
+            <p class="text-xs text-slate-500 mt-1">Quant Trading Dashboard</p>
+        </div>
+        <nav class="flex-1 py-4">
+            <div v-for="item in navItems" :key="item.id"
+                 class="nav-item mx-3 my-1 px-4 py-3 rounded-lg flex items-center gap-3 text-sm"
+                 :class="{ active: currentPage === item.id }"
+                 @click="currentPage = item.id">
+                <span class="text-lg">{{ item.icon }}</span>
+                <span>{{ item.label }}</span>
+            </div>
+        </nav>
+        <div class="p-4 border-t border-indigo-500/10">
+            <div class="text-xs text-slate-500">v1.0.0 · Nanfeng</div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="ml-64 min-h-screen">
+        <!-- Top Bar -->
+        <header class="sticky top-0 z-40 glass border-b border-indigo-500/10 px-8 py-4 flex items-center justify-between">
+            <h2 class="text-lg font-semibold">{{ currentPageTitle }}</h2>
+            <div class="flex items-center gap-4">
+                <span class="text-xs text-slate-400">{{ currentTime }}</span>
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-sm font-bold">N</div>
+            </div>
+        </header>
+
+        <main class="p-8">
+            <!-- ===== Dashboard ===== -->
+            <div v-if="currentPage === 'dashboard'">
+                <!-- Live Market Ticker Strip -->
+                <div class="flex gap-3 mb-6 overflow-x-auto pb-2">
+                    <div v-for="t in marketTickers" :key="t.symbol"
+                         class="glass rounded-xl px-4 py-3 flex items-center gap-3 min-w-fit stat-card cursor-pointer"
+                         @click="marketPair = t.symbol; currentPage = 'market'">
+                        <span class="text-sm font-medium text-white">{{ t.symbol }}</span>
+                        <span class="text-lg font-bold" :class="t.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                            ${{ formatPrice(t.last) }}
+                        </span>
+                        <span class="text-xs px-2 py-0.5 rounded-full"
+                              :class="t.change24h >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'">
+                            {{ t.change24h >= 0 ? '+' : '' }}{{ t.change24h.toFixed(2) }}%
+                        </span>
+                    </div>
+                    <div v-if="marketTickers.length === 0" class="text-sm text-slate-500 pulse">Loading market data...</div>
+                </div>
+
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-4 gap-6 mb-8">
+                    <div class="glass rounded-2xl p-6 stat-card">
+                        <div class="text-sm text-slate-400 mb-2">Strategy Total</div>
+                        <div class="text-3xl font-bold text-white">{{ overview.total_strategies || 0 }}</div>
+                        <div class="text-xs text-emerald-400 mt-1">{{ overview.running_strategies || 0 }} Running</div>
+                    </div>
+                    <div class="glass rounded-2xl p-6 stat-card">
+                        <div class="text-sm text-slate-400 mb-2">Backtest Count</div>
+                        <div class="text-3xl font-bold text-white">{{ overview.total_backtests || 0 }}</div>
+                    </div>
+                    <div class="glass rounded-2xl p-6 stat-card">
+                        <div class="text-sm text-slate-400 mb-2">Total PnL</div>
+                        <div class="text-3xl font-bold" :class="(overview.total_pnl||0) >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                            ${{ (overview.total_pnl||0).toLocaleString() }}
+                        </div>
+                    </div>
+                    <div class="glass rounded-2xl p-6 stat-card">
+                        <div class="text-sm text-slate-400 mb-2">Win Rate</div>
+                        <div class="text-3xl font-bold text-white">{{ overview.win_rate || 0 }}%</div>
+                    </div>
+                </div>
+
+                <!-- StrategyPerformance Table -->
+                <div class="glass rounded-2xl p-6" v-if="overview.strategy_performance && overview.strategy_performance.length">
+                    <h3 class="text-lg font-semibold mb-4">StrategyPerformance</h3>
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-slate-400 border-b border-indigo-500/10">
+                                <th class="text-left py-3">Strategy</th>
+                                <th class="text-right py-3">Return</th>
+                                <th class="text-right py-3">Win Rate</th>
+                                <th class="text-right py-3">Trades</th>
+                                <th class="text-right py-3">Sharpe</th>
+                                <th class="text-right py-3">Max Drawdown</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="p in overview.strategy_performance" class="border-b border-indigo-500/5 hover:bg-indigo-500/5">
+                                <td class="py-3 font-medium">{{ p.name }}</td>
+                                <td class="text-right py-3" :class="p.profit_pct >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                                    {{ p.profit_pct }}%
+                                </td>
+                                <td class="text-right py-3">{{ p.win_rate }}%</td>
+                                <td class="text-right py-3">{{ p.trades }}</td>
+                                <td class="text-right py-3">{{ p.sharpe }}</td>
+                                <td class="text-right py-3 text-red-400">{{ p.max_dd }}%</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else class="glass rounded-2xl p-12 text-center text-slate-500">
+                    <div class="text-4xl mb-4">🚀</div>
+                    <p>No data yet，Go createStrategyand runBacktest！</p>
+                </div>
+
+                <!-- Recent Trades -->
+                <div class="glass rounded-2xl p-6 mt-6" v-if="overview.recent_trades && overview.recent_trades.length">
+                    <h3 class="text-lg font-semibold mb-4">Recent Trades</h3>
+                    <div class="space-y-2">
+                        <div v-for="t in overview.recent_trades" class="flex items-center justify-between py-2 px-4 rounded-lg bg-slate-800/50">
+                            <div class="flex items-center gap-3">
+                                <span :class="t.side === 'buy' ? 'text-emerald-400' : 'text-red-400'" class="font-medium text-sm">
+                                    {{ t.side === 'buy' ? '🟢 Buy' : '🔴 Sell' }}
+                                </span>
+                                <span class="text-sm">{{ t.pair }}</span>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-sm">${{ t.cost?.toFixed(2) || t.profit_abs?.toFixed(2) }}</span>
+                                <span class="text-xs text-slate-500 ml-2">{{ t.close_date?.slice(0,10) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== Strategies ===== -->
+            <div v-if="currentPage === 'strategies'">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xl font-semibold">StrategyList</h3>
+                    <button class="btn-primary px-5 py-2.5 rounded-xl text-sm font-medium text-white"
+                            @click="showCreateModal = true">
+                        + CreateStrategy
+                    </button>
+                </div>
+
+                <!-- Filter Bar -->
+                <div class="glass rounded-xl p-4 mb-6 flex items-center gap-4 flex-wrap">
+                    <!-- Search -->
+                    <div class="flex-1 min-w-[200px]">
+                        <div class="relative">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">🔍</span>
+                            <input v-model="strategyFilter.search" class="w-full pl-9 pr-3 py-2 bg-slate-800/50 border border-slate-700/50 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500/50"
+                                   placeholder="Search strategy name...">
+                        </div>
+                    </div>
+                    <!-- Type Filter -->
+                    <div class="flex gap-2">
+                        <button v-for="t in strategyTypeFilters" :key="t.value"
+                                class="px-3 py-1.5 rounded-lg text-xs font-medium transition"
+                                :class="strategyFilter.type === t.value ? 'bg-indigo-500/30 text-indigo-300 ring-1 ring-indigo-500/30' : 'bg-slate-800/50 text-slate-400 hover:text-white'"
+                                @click="strategyFilter.type = t.value">
+                            {{ t.icon }} {{ t.label }}
+                        </button>
+                    </div>
+                    <!-- Status Filter -->
+                    <div class="flex gap-2">
+                        <button v-for="s in strategyStatusFilters" :key="s.value"
+                                class="px-3 py-1.5 rounded-lg text-xs font-medium transition"
+                                :class="strategyFilter.status === s.value ? 'bg-indigo-500/30 text-indigo-300 ring-1 ring-indigo-500/30' : 'bg-slate-800/50 text-slate-400 hover:text-white'"
+                                @click="strategyFilter.status = s.value">
+                            {{ s.icon }} {{ s.label }}
+                        </button>
+                    </div>
+                    <!-- Count -->
+                    <div class="text-xs text-slate-500">
+                        {{ filteredStrategies.length }} / {{ strategies.length }}
+                    </div>
+                </div>
+
+                <div v-if="filteredStrategies.length === 0 && strategies.length > 0" class="glass rounded-2xl p-12 text-center text-slate-500">
+                    <div class="text-4xl mb-4">🔍</div>
+                    <p>No strategies match the current filter</p>
+                    <button class="mt-3 text-indigo-400 text-sm hover:underline" @click="strategyFilter = { search: '', type: '', status: '' }">Clear filters</button>
+                </div>
+
+                <div v-if="strategies.length === 0" class="glass rounded-2xl p-12 text-center text-slate-500">
+                    <div class="text-4xl mb-4">📝</div>
+                    <p>NoStrategy，Click the button above to create your first</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-6">
+                    <div v-for="s in filteredStrategies" :key="s.id" class="glass rounded-2xl p-6 glass-hover">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h4 class="text-lg font-semibold">{{ s.name }}</h4>
+                                <span class="text-xs px-2 py-0.5 rounded-full mt-1 inline-block"
+                                      :class="s.status === 'running' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'">
+                                    {{ s.status === 'running' ? '🟢 Running' : '⏹ AlreadyStop' }}
+                                </span>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-xs text-slate-400 uppercase">{{ s.strategy_type }}</span>
+                            </div>
+                        </div>
+                        <p class="text-sm text-slate-400 mb-4">{{ s.description || 'NoDescription' }}</p>
+                        <div class="grid grid-cols-3 gap-4 mb-4 text-center">
+                            <div class="bg-slate-800/50 rounded-lg p-2">
+                                <div class="text-xs text-slate-500">Pairs</div>
+                                <div class="text-sm font-medium">{{ s.pairs.length }}</div>
+                            </div>
+                            <div class="bg-slate-800/50 rounded-lg p-2">
+                                <div class="text-xs text-slate-500">Trade Amount</div>
+                                <div class="text-sm font-medium">${{ s.stake_amount }}</div>
+                            </div>
+                            <div class="bg-slate-800/50 rounded-lg p-2">
+                                <div class="text-xs text-slate-500">Max Position</div>
+                                <div class="text-sm font-medium">{{ s.max_open_trades }}</div>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button v-if="s.status !== 'running'"
+                                    class="btn-success flex-1 py-2 rounded-lg text-xs font-medium text-white"
+                                    @click="startStrategy(s.id)">Start</button>
+                            <button v-else
+                                    class="btn-danger flex-1 py-2 rounded-lg text-xs font-medium text-white"
+                                    @click="stopStrategy(s.id)">Stop</button>
+                            <button class="btn-primary flex-1 py-2 rounded-lg text-xs font-medium text-white"
+                                    @click="openBacktest(s)">Backtest</button>
+                            <button class="px-3 py-2 rounded-lg text-xs bg-slate-700/50 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
+                                    @click="deleteStrategy(s.id)">🗑</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== Backtest ===== -->
+            <div v-if="currentPage === 'backtest'">
+                <div class="grid grid-cols-3 gap-6 mb-8">
+                    <div class="glass rounded-2xl p-6">
+                        <h4 class="text-sm text-slate-400 mb-4">BacktestParameters</h4>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="text-xs text-slate-500 mb-1 block">Strategy</label>
+                                <select v-model="backtestForm.strategy_id" class="w-full">
+                                    <option value="">SelectStrategy...</option>
+                                    <option v-for="s in strategies" :key="s.id" :value="s.id">{{ s.name }}</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500 mb-1 block">Start Date</label>
+                                <input type="date" v-model="backtestForm.start_date" class="w-full">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500 mb-1 block">End Date</label>
+                                <input type="date" v-model="backtestForm.end_date" class="w-full">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500 mb-1 block">Time Period</label>
+                                <select v-model="backtestForm.timeframe" @change="adjustDateForTimeframe" class="w-full">
+                                    <option value="5m">5 Minutes</option>
+                                    <option value="15m">15 Minutes</option>
+                                    <option value="1h">1 Hours</option>
+                                    <option value="4h">4 Hours</option>
+                                    <option value="1d">1 Day</option>
+                                </select>
+                                <p v-if="backtestForm.timeframe === '5m' || backtestForm.timeframe === '15m'" class="text-xs text-amber-400 mt-1">
+                                    ⚠️ {{ backtestForm.timeframe }} data: max 3 days
+                                </p>
+                                <p v-else-if="backtestForm.timeframe === '1h' || backtestForm.timeframe === '4h'" class="text-xs text-slate-500 mt-1">
+                                    📊 Hourly data: up to ~83 days
+                                </p>
+                                <p v-else class="text-xs text-slate-500 mt-1">
+                                    📅 Daily data: multi-year coverage
+                                </p>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500 mb-1 block">Initial Capital (USDT)</label>
+                                <input type="number" v-model.number="backtestForm.initial_capital" class="w-full">
+                            </div>
+                            <button class="btn-primary w-full py-3 rounded-xl text-sm font-medium text-white"
+                                    @click="runBacktest" :disabled="backtesting">
+                                {{ backtesting ? '⏳ Backtesting...' : '🚀 Run Backtest' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="col-span-2">
+                        <!-- BacktestResultOverview -->
+                        <div v-if="btResult" class="space-y-6">
+                            <div class="grid grid-cols-4 gap-4">
+                                <div class="glass rounded-xl p-4 text-center">
+                                    <div class="text-xs text-slate-400">Total PnL</div>
+                                    <div class="text-2xl font-bold" :class="btResult.total_profit_pct >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                                        {{ btResult.total_profit_pct }}%
+                                    </div>
+                                </div>
+                                <div class="glass rounded-xl p-4 text-center">
+                                    <div class="text-xs text-slate-400">Win Rate</div>
+                                    <div class="text-2xl font-bold text-white">{{ btResult.win_rate }}%</div>
+                                </div>
+                                <div class="glass rounded-xl p-4 text-center">
+                                    <div class="text-xs text-slate-400">Sharpe</div>
+                                    <div class="text-2xl font-bold text-white">{{ btResult.sharpe_ratio }}</div>
+                                </div>
+                                <div class="glass rounded-xl p-4 text-center">
+                                    <div class="text-xs text-slate-400">Max Drawdown</div>
+                                    <div class="text-2xl font-bold text-red-400">{{ btResult.max_drawdown_pct }}%</div>
+                                </div>
+                            </div>
+
+                            <!-- Equity Curve -->
+                            <div class="glass rounded-2xl p-6">
+                                <h4 class="text-sm font-semibold mb-3">Equity Curve</h4>
+                                <div id="equity-chart" style="height: 300px;"></div>
+                            </div>
+
+                            <!-- Monthly Returns -->
+                            <div class="glass rounded-2xl p-6">
+                                <h4 class="text-sm font-semibold mb-3">Monthly Returns</h4>
+                                <div id="monthly-chart" style="height: 250px;"></div>
+                            </div>
+
+                            <!-- TradingList -->
+                            <div class="glass rounded-2xl p-6">
+                                <h4 class="text-sm font-semibold mb-3">Trade Details (Total {{ btResult.total_trades }} Trade)</h4>
+                                <div class="max-h-64 overflow-y-auto">
+                                    <table class="w-full text-xs">
+                                        <thead>
+                                            <tr class="text-slate-400">
+                                                <th class="text-left py-2">Pairs</th>
+                                                <th class="text-left py-2">Open</th>
+                                                <th class="text-left py-2">Close</th>
+                                                <th class="text-right py-2">Open Price</th>
+                                                <th class="text-right py-2">Close Price</th>
+                                                <th class="text-right py-2">Return</th>
+                                                <th class="text-right py-2">Duration</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="(t, i) in btResult.trades" :key="i" class="border-t border-indigo-500/5">
+                                                <td class="py-2">{{ t.pair }}</td>
+                                                <td class="py-2">{{ t.open_date?.slice(0,10) }}</td>
+                                                <td class="py-2">{{ t.close_date?.slice(0,10) }}</td>
+                                                <td class="py-2 text-right">${{ t.open_price?.toFixed(2) }}</td>
+                                                <td class="py-2 text-right">${{ t.close_price?.toFixed(2) }}</td>
+                                                <td class="py-2 text-right font-medium"
+                                                    :class="t.profit_pct >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                                                    {{ t.profit_pct }}%
+                                                </td>
+                                                <td class="py-2 text-right">{{ t.duration_hours }}h</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-else class="glass rounded-2xl p-12 text-center text-slate-500 h-full flex flex-col items-center justify-center">
+                            <div class="text-4xl mb-4">📈</div>
+                            <p>SelectStrategyand runBacktest ViewResult</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== Market ===== -->
+            <div v-if="currentPage === 'market'">
+                <!-- Real-time Ticker Cards -->
+                <div class="grid grid-cols-5 gap-4 mb-6">
+                    <div v-for="t in marketTickers" :key="t.symbol"
+                         class="glass rounded-xl p-4 stat-card cursor-pointer"
+                         :class="marketPair === t.symbol ? 'ring-2 ring-indigo-500/50' : ''"
+                         @click="marketPair = t.symbol; loadMarketData()">
+                        <div class="text-xs text-slate-400 mb-1">{{ t.symbol }}</div>
+                        <div class="text-xl font-bold text-white">${{ formatPrice(t.last) }}</div>
+                        <div class="flex items-center justify-between mt-2">
+                            <span class="text-sm font-medium" :class="t.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                                {{ t.change24h >= 0 ? '+' : '' }}{{ t.change24h.toFixed(2) }}%
+                            </span>
+                            <span class="text-xs text-slate-500">Vol: ${{ formatVolume(t.volume24h) }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detail Ticker -->
+                <div class="glass rounded-2xl p-6 mb-6" v-if="selectedTicker">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-2xl font-bold gradient-text">{{ selectedTicker.symbol }}</h3>
+                            <div class="text-4xl font-bold mt-2" :class="selectedTicker.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                                ${{ formatPrice(selectedTicker.last) }}
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-4 gap-6 text-right">
+                            <div>
+                                <div class="text-xs text-slate-500">24h High</div>
+                                <div class="text-sm font-medium text-white">${{ formatPrice(selectedTicker.high24h) }}</div>
+                            </div>
+                            <div>
+                                <div class="text-xs text-slate-500">24h Low</div>
+                                <div class="text-sm font-medium text-white">${{ formatPrice(selectedTicker.low24h) }}</div>
+                            </div>
+                            <div>
+                                <div class="text-xs text-slate-500">24h Change</div>
+                                <div class="text-sm font-medium" :class="selectedTicker.change24h >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                                    {{ selectedTicker.change24h >= 0 ? '+' : '' }}{{ selectedTicker.change24h.toFixed(2) }}%
+                                </div>
+                            </div>
+                            <div>
+                                <div class="text-xs text-slate-500">24h Volume</div>
+                                <div class="text-sm font-medium text-white">${{ formatVolume(selectedTicker.volume24h) }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- K-line Chart -->
+                <div class="glass rounded-2xl p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold">{{ marketPair }} - K-Line Chart (Real Data)</h3>
+                        <div class="flex gap-2">
+                            <button v-for="d in [7, 30, 60, 90]" :key="d"
+                                    class="px-3 py-1 rounded-lg text-xs transition"
+                                    :class="marketDays === d ? 'bg-indigo-500/30 text-indigo-300' : 'bg-slate-800/50 text-slate-400 hover:text-white'"
+                                    @click="marketDays = d; loadMarketData()">
+                                {{ d }}D
+                            </button>
+                        </div>
+                    </div>
+                    <div id="kline-chart" style="height: 450px;"></div>
+                    <div class="text-xs text-slate-500 mt-2 text-right">Data Source: CryptoCompare · Updated: {{ marketUpdated || 'N/A' }}</div>
+                </div>
+            </div>
+
+            <!-- ===== AI StrategyAssistant ===== -->
+            <div v-if="currentPage === 'ai'">
+                <div class="grid grid-cols-2 gap-6 h-[calc(100vh-120px)]">
+                    <!-- Left：AI Config -->
+                    <div class="glass rounded-2xl p-6 flex flex-col">
+                        <h3 class="text-lg font-semibold mb-4">🤖 AI Strategy Config</h3>
+                        
+                        <div class="space-y-4 flex-1">
+                            <div>
+                                <label class="text-xs text-slate-400 mb-1 block">API Key</label>
+                                <input v-model="aiConfig.apiKey" type="password" class="w-full" placeholder="Enter OpenRouter API Key">
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-400 mb-1 block">Model</label>
+                                <select v-model="aiConfig.model" class="w-full">
+                                    <option value="deepseek/deepseek-chat">DeepSeek Chat</option>
+                                    <option value="google/gemini-2.5-flash">Gemini 2.5 Flash</option>
+                                    <option value="anthropic/claude-3-haiku">Claude 3 Haiku</option>
+                                    <option value="meta-llama/llama-4-maverick">Llama 4 Maverick</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-400 mb-1 block">Pairs</label>
+                                <select v-model="aiConfig.pair" class="w-full">
+                                    <option v-for="p in pairs" :key="p" :value="p">{{ p }}</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-400 mb-1 block">Risk Preferenceence</label>
+                                <select v-model="aiConfig.riskLevel" class="w-full">
+                                    <option value="conservative">Conservative type - Low Risk</option>
+                                    <option value="moderate">Moderate - Moderate Risk</option>
+                                    <option value="aggressive">Aggressive type - High Risk</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-400 mb-1 block">Initial Capital (USDT)</label>
+                                <input type="number" v-model.number="aiConfig.capital" class="w-full" placeholder="10000">
+                            </div>
+                        </div>
+                        
+                        <button class="btn-primary w-full py-3 rounded-xl text-sm font-medium text-white mt-4"
+                                @click="generateStrategyWithAI" :disabled="aiGenerating">
+                            {{ aiGenerating ? '⏳ AI analyzing...' : '🧠 AI Generate Strategy' }}
+                        </button>
+                    </div>
+
+                    <!-- Right：AI Chat -->
+                    <div class="glass rounded-2xl p-6 flex flex-col">
+                        <h3 class="text-lg font-semibold mb-4">💬 Strategy Chat</h3>
+                        
+                        <div class="flex-1 overflow-y-auto space-y-4 mb-4" ref="chatContainer">
+                            <div v-for="(msg, i) in aiMessages" :key="i" 
+                                 class="chat-message p-4 rounded-xl"
+                                 :class="msg.role === 'user' ? 'bg-indigo-500/10 ml-8' : 'bg-slate-800/50 mr-8'">
+                                <div class="text-xs text-slate-500 mb-2">{{ msg.role === 'user' ? 'you' : 'AI' }}</div>
+                                <div class="text-sm whitespace-pre-wrap" v-html="formatMessage(msg.content)"></div>
+                                <div v-if="msg.strategy" class="mt-3 p-3 bg-slate-900/50 rounded-lg">
+                                    <div class="text-xs text-indigo-400 mb-2">📌 Generate Strategy：</div>
+                                    <pre class="text-xs text-slate-300 overflow-x-auto">{{ msg.strategy }}</pre>
+                                    <button class="mt-2 btn-primary px-3 py-1 rounded text-xs text-white"
+                                            @click="importGeneratedStrategy(msg.strategy)">ImportStrategy</button>
+                                </div>
+                            </div>
+                            
+                            <div v-if="aiMessages.length === 0" class="text-center text-slate-500 py-12">
+                                <div class="text-4xl mb-4">🤖</div>
+                                <p>Tell AI what kind of strategy you want</p>
+                                <p class="text-xs mt-2">For example: Help me create a  BTC/USDT  RSI Strategy，Buy threshold 30，Sell threshold 70</p>
+                            </div>
+                        </div>
+                        
+                        <div class="flex gap-3">
+                            <input v-model="aiInput" @keyup.enter="sendToAI" class="flex-1" placeholder="Enter yourStrategyRequirement..." :disabled="aiGenerating">
+                            <button class="btn-primary px-6 py-2 rounded-lg text-sm text-white" @click="sendToAI" :disabled="aiGenerating || !aiInput.trim()">Send</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== Strategy Guide ===== -->
+            <div v-if="currentPage === 'help'">
+                <div class="grid grid-cols-2 gap-6">
+                    <div v-for="st in strategyTypes" :key="st.type" class="glass rounded-2xl p-6">
+                        <div class="flex items-center gap-3 mb-3">
+                            <span class="text-2xl">{{ st.icon }}</span>
+                            <h4 class="text-lg font-semibold">{{ st.name }}</h4>
+                        </div>
+                        <p class="text-sm text-slate-400 mb-3">{{ st.description }}</p>
+                        <div class="bg-slate-800/50 rounded-lg p-3">
+                            <div class="text-xs text-slate-500 mb-2">DefaultParameters：</div>
+                            <div v-for="(v, k) in st.defaultParams" :key="k" class="flex justify-between text-xs py-1">
+                                <span class="text-slate-400">{{ k }}</span>
+                                <span class="text-white">{{ v }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== Paper Trading ===== -->
+            <div v-if="currentPage === 'simulation'">
+                <!-- Status Cards -->
+                <div class="grid grid-cols-4 gap-4 mb-6">
+                    <div class="glass rounded-xl p-5 stat-card">
+                        <div class="text-xs text-slate-400 mb-1">Total Value</div>
+                        <div class="text-2xl font-bold" :class="simStatus.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                            ${{ (simStatus.total_value || 0).toLocaleString(undefined, {minimumFractionDigits: 2}) }}
+                        </div>
+                        <div class="text-xs mt-1" :class="simStatus.pnl_pct >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                            {{ simStatus.pnl_pct >= 0 ? '+' : '' }}{{ simStatus.pnl_pct || 0 }}%
+                        </div>
+                    </div>
+                    <div class="glass rounded-xl p-5 stat-card">
+                        <div class="text-xs text-slate-400 mb-1">Available Cash</div>
+                        <div class="text-2xl font-bold text-white">${{ (simStatus.capital || 0).toLocaleString(undefined, {minimumFractionDigits: 2}) }}</div>
+                    </div>
+                    <div class="glass rounded-xl p-5 stat-card">
+                        <div class="text-xs text-slate-400 mb-1">Total Trades</div>
+                        <div class="text-2xl font-bold text-white">{{ simStatus.total_trades || 0 }}</div>
+                        <div class="text-xs text-slate-500 mt-1">Win: {{ simStatus.win_rate || 0 }}%</div>
+                    </div>
+                    <div class="glass rounded-xl p-5 stat-card">
+                        <div class="text-xs text-slate-400 mb-1">Open Positions</div>
+                        <div class="text-2xl font-bold text-indigo-400">{{ (simStatus.open_positions || []).length }}</div>
+                        <div class="text-xs text-slate-500 mt-1" v-if="simStatus.is_running">Running</div>
+                    </div>
+                </div>
+
+                <!-- Control Panel -->
+                <div class="glass rounded-2xl p-6 mb-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold">Paper Trading Control</h3>
+                        <div class="flex gap-2">
+                            <span class="text-xs px-3 py-1 rounded-full"
+                                  :class="simStatus.is_running ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-500/20 text-slate-400'">
+                                {{ simStatus.is_running ? '● Running' : '○ Stopped' }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-4 mb-4" v-if="!simStatus.is_running">
+                        <div>
+                            <label class="text-xs text-slate-400 mb-1 block">Strategy</label>
+                            <select v-model="simForm.strategy_id" class="w-full">
+                                <option value="">Select Strategy</option>
+                                <option v-for="s in strategies" :key="s.id" :value="s.id">
+                                    {{ s.name }} ({{ s.strategy_type }})
+                                </option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-400 mb-1 block">Timeframe</label>
+                            <select v-model="simForm.timeframe" class="w-full">
+                                <option value="5m">5 minutes</option>
+                                <option value="15m">15 minutes</option>
+                                <option value="1h">1 hour</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-400 mb-1 block">Capital (USDT)</label>
+                            <input type="number" v-model.number="simForm.capital" class="w-full" placeholder="10000">
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3">
+                        <button v-if="!simStatus.is_running"
+                                class="btn-primary px-6 py-2.5 rounded-xl text-sm font-medium text-white"
+                                @click="startSimulation" :disabled="!simForm.strategy_id">
+                            ▶ Start Paper Trading
+                        </button>
+                        <button v-else
+                                class="px-6 py-2.5 rounded-xl text-sm font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 transition"
+                                @click="stopSimulation">
+                            ⏹ Stop & Close All
+                        </button>
+                        <button v-if="simStatus.total_trades > 0 && !simStatus.is_running"
+                                class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-600/30 text-slate-300 hover:bg-slate-600/50 transition"
+                                @click="resetSimulation">
+                            ↺ Reset
+                        </button>
+                    </div>
+
+                    <!-- Running Info -->
+                    <div v-if="simStatus.is_running" class="mt-4 p-4 bg-slate-800/50 rounded-xl">
+                        <div class="flex items-center gap-4 text-sm">
+                            <span class="text-slate-400">Strategy: <span class="text-white font-medium">{{ simStatus.strategy_name }}</span></span>
+                            <span class="text-slate-400">Timeframe: <span class="text-cyan-400">{{ simStatus.timeframe }}</span></span>
+                            <span class="text-slate-400">Started: <span class="text-slate-300">{{ simStatus.started_at ? new Date(simStatus.started_at).toLocaleString() : '' }}</span></span>
+                            <span class="text-slate-400">PnL: <span :class="simStatus.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                                ${{ (simStatus.pnl || 0).toFixed(2) }}
+                            </span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Open Positions -->
+                <div class="glass rounded-2xl p-6 mb-6" v-if="simStatus.open_positions && simStatus.open_positions.length">
+                    <h3 class="text-lg font-semibold mb-4">Open Positions</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div v-for="pos in simStatus.open_positions" :key="pos.pair"
+                             class="bg-slate-800/50 rounded-xl p-4 flex items-center justify-between">
+                            <div>
+                                <div class="font-medium text-sm">{{ pos.pair }}</div>
+                                <div class="text-xs text-slate-400 mt-1">
+                                    Entry: ${{ pos.entry_price.toFixed(2) }} · Amount: {{ pos.amount.toFixed(4) }}
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-xs text-slate-500">Cost</div>
+                                <div class="text-sm text-white">${{ pos.cost.toFixed(2) }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Equity Curve -->
+                <div class="glass rounded-2xl p-6 mb-6" v-if="simStatus.pnl_history && simStatus.pnl_history.length > 1">
+                    <h3 class="text-lg font-semibold mb-4">Equity Curve</h3>
+                    <div id="sim-equity-chart" style="height: 300px;"></div>
+                </div>
+
+                <!-- Trade History -->
+                <div class="glass rounded-2xl p-6" v-if="simStatus.recent_trades && simStatus.recent_trades.length">
+                    <h3 class="text-lg font-semibold mb-4">Recent Trades</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-slate-400 border-b border-indigo-500/10">
+                                    <th class="text-left py-2">Time</th>
+                                    <th class="text-left">Pair</th>
+                                    <th class="text-left">Side</th>
+                                    <th class="text-right">Price</th>
+                                    <th class="text-right">Amount</th>
+                                    <th class="text-right">Cost</th>
+                                    <th class="text-right">PnL</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="t in simStatus.recent_trades.slice().reverse()" :key="t.id"
+                                    class="border-b border-indigo-500/5 hover:bg-indigo-500/5">
+                                    <td class="py-2 text-slate-500 text-xs">{{ t.timestamp ? new Date(t.timestamp).toLocaleString() : '' }}</td>
+                                    <td class="font-medium">{{ t.pair }}</td>
+                                    <td>
+                                        <span class="px-2 py-0.5 rounded text-xs font-medium"
+                                              :class="t.side === 'buy' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'">
+                                            {{ t.side.toUpperCase() }}
+                                        </span>
+                                    </td>
+                                    <td class="text-right">${{ t.price.toFixed(2) }}</td>
+                                    <td class="text-right">{{ t.amount.toFixed(4) }}</td>
+                                    <td class="text-right">${{ t.cost.toFixed(2) }}</td>
+                                    <td class="text-right" :class="t.pnl >= 0 ? 'text-emerald-400' : t.pnl != null ? 'text-red-400' : 'text-slate-500'">
+                                        {{ t.pnl != null ? (t.pnl >= 0 ? '+' : '') + '$' + t.pnl.toFixed(2) : '-' }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div v-if="!simStatus.is_running && (!simStatus.recent_trades || simStatus.recent_trades.length === 0)"
+                     class="glass rounded-2xl p-12 text-center text-slate-500 mt-6">
+                    <div class="text-4xl mb-4">🎮</div>
+                    <p>Select a strategy above to start paper trading</p>
+                    <p class="text-xs mt-2">Paper trading uses real market data with simulated capital. No real money at risk.</p>
+                </div>
+            </div>
+
+            <!-- ===== History ===== -->
+            <div v-if="currentPage === 'history'">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xl font-semibold">📋 Strategy & Backtest History</h3>
+                    <button class="btn-danger px-4 py-2 rounded-lg text-xs font-medium text-white"
+                            @click="clearAllHistory">
+                        🗑 Clear All
+                    </button>
+                </div>
+
+                <!-- Filter Tabs -->
+                <div class="flex gap-2 mb-6">
+                    <button v-for="f in [{value:'',label:'All'},{value:'strategy_create',label:'Create'},{value:'strategy_update',label:'Update'},{value:'strategy_delete',label:'Delete'},{value:'backtest',label:'Backtest'}]"
+                            :key="f.value"
+                            class="px-4 py-2 rounded-lg text-xs font-medium transition"
+                            :class="historyFilter === f.value ? 'bg-indigo-500/30 text-indigo-300' : 'bg-slate-800/50 text-slate-400 hover:text-white'"
+                            @click="historyFilter = f.value; loadHistory()">
+                        {{ f.label }}
+                    </button>
+                </div>
+
+                <!-- Loading -->
+                <div v-if="historyLoading" class="glass rounded-2xl p-12 text-center">
+                    <div class="loading-spinner mx-auto mb-4"></div>
+                    <div class="text-sm text-slate-400">Loading history...</div>
+                </div>
+
+                <!-- Empty State -->
+                <div v-else-if="historyRecords.length === 0" class="glass rounded-2xl p-12 text-center text-slate-500">
+                    <div class="text-4xl mb-4">📋</div>
+                    <p>No history records yet</p>
+                    <p class="text-xs mt-2">Strategy creates, updates, deletes and backtest results will appear here</p>
+                </div>
+
+                <!-- History List -->
+                <div v-else class="space-y-3">
+                    <div v-for="r in historyRecords" :key="r.id"
+                         class="glass rounded-xl p-5 glass-hover">
+                        <div class="flex items-start justify-between">
+                            <div class="flex items-start gap-3">
+                                <!-- Icon by type -->
+                                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
+                                     :class="{
+                                         'bg-emerald-500/20': r.record_type === 'strategy_create',
+                                         'bg-blue-500/20': r.record_type === 'strategy_update',
+                                         'bg-red-500/20': r.record_type === 'strategy_delete',
+                                         'bg-purple-500/20': r.record_type === 'backtest',
+                                     }">
+                                    {{ r.record_type === 'strategy_create' ? '✅' :
+                                       r.record_type === 'strategy_update' ? '✏️' :
+                                       r.record_type === 'strategy_delete' ? '🗑' : '📈' }}
+                                </div>
+                                <div>
+                                    <!-- Type Badge -->
+                                    <div class="flex items-center gap-2 mb-1">
+                                        <span class="text-xs px-2 py-0.5 rounded-full font-medium"
+                                              :class="{
+                                                  'bg-emerald-500/20 text-emerald-400': r.record_type === 'strategy_create',
+                                                  'bg-blue-500/20 text-blue-400': r.record_type === 'strategy_update',
+                                                  'bg-red-500/20 text-red-400': r.record_type === 'strategy_delete',
+                                                  'bg-purple-500/20 text-purple-400': r.record_type === 'backtest',
+                                              }">
+                                            {{ r.record_type === 'strategy_create' ? 'Created' :
+                                               r.record_type === 'strategy_update' ? 'Updated' :
+                                               r.record_type === 'strategy_delete' ? 'Deleted' : 'Backtest' }}
+                                        </span>
+                                        <span class="text-sm font-semibold text-white">{{ r.strategy_name || 'Unknown' }}</span>
+                                    </div>
+                                    <!-- Description -->
+                                    <div class="text-xs text-slate-400 mb-2">{{ r.description }}</div>
+                                    <!-- Params Tags -->
+                                    <div v-if="r.params && Object.keys(r.params).length" class="flex flex-wrap gap-1 mb-2">
+                                        <span v-for="(v, k) in r.params" :key="k"
+                                              class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-400">
+                                            {{ k }}: {{ v }}
+                                        </span>
+                                        <span v-if="r.pairs" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-indigo-400">
+                                            {{ r.pairs.join(', ') }}
+                                        </span>
+                                        <span v-if="r.timeframe" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-cyan-400">
+                                            {{ r.timeframe }}
+                                        </span>
+                                    </div>
+                                    <!-- Backtest Result Summary -->
+                                    <div v-if="r.record_type === 'backtest' && r.total_trades != null" class="flex gap-4 text-xs mt-2">
+                                        <span class="text-slate-500">Trades: <span class="text-white">{{ r.total_trades }}</span></span>
+                                        <span class="text-slate-500">Win: <span class="text-white">{{ r.win_rate ? (r.win_rate * 100).toFixed(1) : 0 }}%</span></span>
+                                        <span class="text-slate-500">PnL: <span :class="r.total_profit_pct >= 0 ? 'text-emerald-400' : 'text-red-400'">{{ r.total_profit_pct }}%</span></span>
+                                        <span class="text-slate-500">Sharpe: <span class="text-white">{{ r.sharpe_ratio }}</span></span>
+                                        <span class="text-slate-500">MaxDD: <span class="text-red-400">{{ r.max_drawdown_pct }}%</span></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- Right side: time + delete -->
+                            <div class="flex items-center gap-3 flex-shrink-0">
+                                <span class="text-[10px] text-slate-500">{{ r.created_at ? new Date(r.created_at).toLocaleString() : '' }}</span>
+                                <button class="text-slate-600 hover:text-red-400 transition text-sm"
+                                        @click="deleteHistoryRecord(r.id)" title="Delete">✕</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- CreateStrategyPopup -->
+    <div v-if="showCreateModal" class="fixed inset-0 z-[100] modal-overlay flex items-center justify-center">
+        <div class="glass rounded-2xl p-8 w-[500px] max-h-[85vh] overflow-y-auto">
+            <h3 class="text-xl font-semibold mb-6">CreateNewStrategy</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">Strategy Name</label>
+                    <input v-model="createForm.name" class="w-full" placeholder=" For example：RSIMomentumStrategy">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">StrategyDescription</label>
+                    <textarea v-model="createForm.description" class="w-full" rows="2" placeholder="Briefly describeStrategy Logic"></textarea>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">Strategy Type</label>
+                    <select v-model="createForm.strategy_type" class="w-full" @change="updateCreateParams">
+                        <option value="rsi">RSI Overbought/Oversold</option>
+                        <option value="macd">MACD Golden/Death Cross</option>
+                        <option value="bollinger">Bollinger Breakout</option>
+                        <option value="ema_cross">EMA Crossover</option>
+                        <option value="stochastic">Stochastic Oscillator</option>
+                        <option value="momentum">Momentum</option>
+                        <option value="grid">Grid Trading</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">Pairs (comma separated)</label>
+                    <input v-model="createForm.pairsStr" class="w-full" placeholder="BTC/USDT, ETH/USDT">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-xs text-slate-400 mb-1 block">Trade Amount (USDT)</label>
+                        <input type="number" v-model.number="createForm.stake_amount" class="w-full">
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-400 mb-1 block">Max Open Trades</label>
+                        <input type="number" v-model.number="createForm.max_open_trades" class="w-full">
+                    </div>
+                </div>
+
+                <!-- StrategyParameters -->
+                <div class="border-t border-indigo-500/10 pt-4">
+                    <label class="text-xs text-slate-400 mb-2 block">StrategyParameters</label>
+                    <div v-if="createForm.strategy_type === 'rsi'" class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">RSIPeriod</label>
+                            <input type="number" v-model.number="createForm.params.period" class="w-full" placeholder="14">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Buy threshold</label>
+                            <input type="number" v-model.number="createForm.params.buy_threshold" class="w-full" placeholder="30">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Sell threshold</label>
+                            <input type="number" v-model.number="createForm.params.sell_threshold" class="w-full" placeholder="70">
+                        </div>
+                    </div>
+                    <div v-else-if="createForm.strategy_type === 'macd'" class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">QuickPeriod</label>
+                            <input type="number" v-model.number="createForm.params.fast" class="w-full" placeholder="12">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">SlowPeriod</label>
+                            <input type="number" v-model.number="createForm.params.slow" class="w-full" placeholder="26">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Signal Period</label>
+                            <input type="number" v-model.number="createForm.params.signal" class="w-full" placeholder="9">
+                        </div>
+                    </div>
+                    <div v-else-if="createForm.strategy_type === 'bollinger'" class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">Period</label>
+                            <input type="number" v-model.number="createForm.params.period" class="w-full" placeholder="20">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Std Dev Multiplier</label>
+                            <input type="number" v-model.number="createForm.params.std_dev" class="w-full" placeholder="2" step="0.1">
+                        </div>
+                    </div>
+                    <div v-else-if="createForm.strategy_type === 'grid'" class="grid grid-cols-1 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">Grid Size (Ratio)</label>
+                            <input type="number" v-model.number="createForm.params.grid_size" class="w-full" placeholder="0.02" step="0.01">
+                        </div>
+                    </div>
+                    <div v-else-if="createForm.strategy_type === 'ema_cross'" class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">Fast EMA Period</label>
+                            <input type="number" v-model.number="createForm.params.fast" class="w-full" placeholder="9">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Slow EMA Period</label>
+                            <input type="number" v-model.number="createForm.params.slow" class="w-full" placeholder="21">
+                        </div>
+                    </div>
+                    <div v-else-if="createForm.strategy_type === 'stochastic'" class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">%K Period</label>
+                            <input type="number" v-model.number="createForm.params.k_period" class="w-full" placeholder="14">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">%D Period</label>
+                            <input type="number" v-model.number="createForm.params.d_period" class="w-full" placeholder="3">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Oversold</label>
+                            <input type="number" v-model.number="createForm.params.oversold" class="w-full" placeholder="20">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Overbought</label>
+                            <input type="number" v-model.number="createForm.params.overbought" class="w-full" placeholder="80">
+                        </div>
+                    </div>
+                    <div v-else-if="createForm.strategy_type === 'momentum'" class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">Lookback</label>
+                            <input type="number" v-model.number="createForm.params.lookback" class="w-full" placeholder="12">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">Threshold</label>
+                            <input type="number" v-model.number="createForm.params.threshold" class="w-full" placeholder="0.03" step="0.01">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">ATR Period</label>
+                            <input type="number" v-model.number="createForm.params.atr_period" class="w-full" placeholder="14">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-3 pt-4">
+                    <button class="btn-primary flex-1 py-3 rounded-xl text-sm font-medium text-white" @click="createStrategy">ConfirmCreate</button>
+                    <button class="px-6 py-3 rounded-xl text-sm bg-slate-700/50 text-slate-400 hover:text-white transition" @click="showCreateModal = false">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Generate StrategyPreview Dialog -->
+    <div v-if="showAIStrategyModal" class="fixed inset-0 z-[100] modal-overlay flex items-center justify-center">
+        <div class="glass rounded-2xl p-8 w-[500px] max-h-[85vh] overflow-y-auto">
+            <h3 class="text-xl font-semibold mb-6">🤖 AI Generate Strategy</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">Strategy Name</label>
+                    <input v-model="aiStrategyPreview.name" class="w-full" readonly>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">StrategyType</label>
+                    <input v-model="aiStrategyPreview.type" class="w-full" readonly>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">Description</label>
+                    <textarea v-model="aiStrategyPreview.description" class="w-full" rows="2" readonly></textarea>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">Parameters</label>
+                    <pre class="bg-slate-900/50 rounded-lg p-3 text-xs text-slate-300 overflow-x-auto">{{ JSON.stringify(aiStrategyPreview.params, null, 2) }}</pre>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400 mb-1 block">Code Preview</label>
+                    <pre class="bg-slate-900/50 rounded-lg p-3 text-xs text-slate-300 overflow-x-auto max-h-48 overflow-y-auto">{{ aiStrategyPreview.code }}</pre>
+                </div>
+                <div class="flex gap-3 pt-4">
+                    <button class="btn-primary flex-1 py-3 rounded-xl text-sm font-medium text-white" @click="confirmAIStrategy">ConfirmImport</button>
+                    <button class="px-6 py-3 rounded-xl text-sm bg-slate-700/50 text-slate-400 hover:text-white transition" @click="showAIStrategyModal = false">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Loading -->
+    <div v-if="loading" class="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center">
+        <div class="glass rounded-2xl p-8 text-center">
+            <div class="loading-spinner mx-auto mb-4"></div>
+            <div class="text-sm text-slate-400">{{ loadingMessage || 'Loading...' }}</div>
+        </div>
+    </div>
+
+    <!-- ErrorHint -->
+    <div v-if="error" class="fixed bottom-8 right-8 z-[200] glass rounded-xl p-4 max-w-sm">
+        <div class="flex items-center gap-3">
+            <span class="text-red-400 text-xl">⚠️</span>
+            <div>
+                <div class="text-sm font-medium">Error</div>
+                <div class="text-xs text-slate-400">{{ error }}</div>
+            </div>
+        </div>
+        <button class="absolute top-2 right-2 text-slate-500 hover:text-white" @click="error = null">×</button>
+    </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000/api';
+
+const { createApp, ref, computed, onMounted, watch, nextTick } = Vue;
+
+createApp({
+    setup() {
+        const currentPage = ref('dashboard');
+        const currentTime = ref('');
+        const showCreateModal = ref(false);
+        const backtesting = ref(false);
+        const loading = ref(false);
+        const loadingMessage = ref('');
+        const error = ref(null);
+        const chatContainer = ref(null);
+
+        const navItems = [
+            { id: 'dashboard', icon: '📊', label: 'Dashboard' },
+            { id: 'strategies', icon: '🧠', label: 'Strategies' },
+            { id: 'backtest', icon: '📈', label: 'Backtest' },
+            { id: 'market', icon: '💹', label: 'Market' },
+            { id: 'simulation', icon: '🎮', label: 'Paper Trading' },
+            { id: 'history', icon: '📋', label: 'History' },
+            { id: 'ai', icon: '🤖', label: 'AI Assistant' },
+            { id: 'help', icon: '📖', label: 'Strategy Guide' },
+        ];
+
+        const currentPageTitle = computed(() => {
+            const item = navItems.find(n => n.id === currentPage.value);
+            return item ? item.label : '';
+        });
+
+        // data
+        const overview = ref({});
+        const strategies = ref([]);
+        const btResult = ref(null);
+        const pairs = ref([]);
+        const marketPair = ref('BTC/USDT');
+        const marketDays = ref(30);
+        const marketTickers = ref([]);
+        const marketUpdated = ref('');
+        const selectedTicker = computed(() => marketTickers.value.find(t => t.symbol === marketPair.value));
+
+        const backtestForm = ref({
+            strategy_id: '',
+            start_date: (() => {
+                const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10);
+            })(),
+            end_date: new Date().toISOString().slice(0, 10),
+            timeframe: '1h',
+            initial_capital: 10000,
+        });
+
+        // Auto-adjust date range when timeframe changes
+        function adjustDateForTimeframe() {
+            const tf = backtestForm.value.timeframe;
+            const now = new Date();
+            let daysBack = 30;
+            if (tf === '5m' || tf === '15m') {
+                daysBack = 3; // CryptoCompare only keeps ~3 days of minute data
+            } else if (tf === '1h') {
+                daysBack = 30;
+            } else if (tf === '4h') {
+                daysBack = 60;
+            } else {
+                daysBack = 90;
+            }
+            const start = new Date();
+            start.setDate(now.getDate() - daysBack);
+            backtestForm.value.start_date = start.toISOString().slice(0, 10);
+            backtestForm.value.end_date = now.toISOString().slice(0, 10);
+        }
+
+        const createForm = ref({
+            name: '',
+            description: '',
+            strategy_type: 'rsi',
+            pairsStr: 'BTC/USDT',
+            stake_amount: 100,
+            max_open_trades: 3,
+            params: { period: 14, buy_threshold: 30, sell_threshold: 70 },
+        });
+
+        // AI Status
+        const aiConfig = ref({
+            apiKey: '',
+            model: 'deepseek/deepseek-chat',
+            pair: 'BTC/USDT',
+            riskLevel: 'moderate',
+            capital: 10000,
+        });
+        const aiGenerating = ref(false);
+        const aiMessages = ref([]);
+        const aiInput = ref('');
+        const showAIStrategyModal = ref(false);
+        const aiStrategyPreview = ref({});
+
+        // History
+        const historyRecords = ref([]);
+        const historyFilter = ref('');
+        const historyLoading = ref(false);
+
+        // Simulation (Paper Trading)
+        const simStatus = ref({});
+        const simForm = ref({
+            strategy_id: '',
+            timeframe: '5m',
+            capital: 10000,
+        });
+
+        // Strategy Filters
+        const strategyFilter = ref({ search: '', type: '', status: '' });
+        const strategyTypeFilters = [
+            { value: '', icon: '📊', label: 'All' },
+            { value: 'rsi', icon: '📉', label: 'RSI' },
+            { value: 'macd', icon: '📈', label: 'MACD' },
+            { value: 'bollinger', icon: '🎯', label: 'Bollinger' },
+            { value: 'ema_cross', icon: '〰️', label: 'EMA' },
+            { value: 'stochastic', icon: '🔀', label: 'Stochastic' },
+            { value: 'momentum', icon: '🚀', label: 'Momentum' },
+            { value: 'grid', icon: '🔲', label: 'Grid' },
+        ];
+        const strategyStatusFilters = [
+            { value: '', icon: '📋', label: 'All' },
+            { value: 'running', icon: '🟢', label: 'Running' },
+            { value: 'stopped', icon: '⏹', label: 'Stopped' },
+        ];
+
+        const filteredStrategies = computed(() => {
+            return strategies.value.filter(s => {
+                // Search filter
+                if (strategyFilter.value.search) {
+                    const q = strategyFilter.value.search.toLowerCase();
+                    const matchName = s.name.toLowerCase().includes(q);
+                    const matchDesc = (s.description || '').toLowerCase().includes(q);
+                    const matchPairs = s.pairs.some(p => p.toLowerCase().includes(q));
+                    if (!matchName && !matchDesc && !matchPairs) return false;
+                }
+                // Type filter
+                if (strategyFilter.value.type && s.strategy_type !== strategyFilter.value.type) return false;
+                // Status filter
+                if (strategyFilter.value.status && s.status !== strategyFilter.value.status) return false;
+                return true;
+            });
+        });
+
+        async function loadSimStatus() {
+            simStatus.value = await api('/simulation/status') || {};
+        }
+
+        async function startSimulation() {
+            if (!simForm.value.strategy_id) { error.value = 'Please select a strategy'; return; }
+            loading.value = true;
+            loadingMessage.value = 'Starting paper trading...';
+            const r = await api('/simulation/start', {
+                method: 'POST',
+                body: JSON.stringify(simForm.value),
+            });
+            loading.value = false;
+            if (r && !r.error) {
+                await loadSimStatus();
+                simPollTimer = setInterval(loadSimStatus, 10000);  // refresh every 10s
+            }
+        }
+
+        async function stopSimulation() {
+            if (!confirm('Stop paper trading and close all positions?')) return;
+            loading.value = true;
+            loadingMessage.value = 'Stopping paper trading...';
+            await api('/simulation/stop', { method: 'POST' });
+            loading.value = false;
+            clearInterval(simPollTimer);
+            await loadSimStatus();
+            renderSimEquityChart();
+        }
+
+        async function resetSimulation() {
+            if (!confirm('Reset all simulation data? This cannot be undone.')) return;
+            await api('/simulation/reset', { method: 'POST' });
+            simStatus.value = {};
+        }
+
+        function renderSimEquityChart() {
+            nextTick(() => {
+                const el = document.getElementById('sim-equity-chart');
+                if (!el || !simStatus.value.pnl_history || simStatus.value.pnl_history.length < 2) return;
+                const chart = echarts.init(el, 'dark');
+                const data = simStatus.value.pnl_history;
+                chart.setOption({
+                    backgroundColor: 'transparent',
+                    tooltip: { trigger: 'axis' },
+                    grid: { left: 80, right: 20, top: 20, bottom: 30 },
+                    xAxis: {
+                        type: 'category',
+                        data: data.map(p => new Date(p.timestamp).toLocaleTimeString()),
+                        axisLabel: { color: '#64748b', fontSize: 10 },
+                        axisLine: { lineStyle: { color: '#1e293b' } },
+                    },
+                    yAxis: {
+                        type: 'value',
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: '${value}' },
+                        splitLine: { lineStyle: { color: 'rgba(99,102,241,0.1)' } },
+                    },
+                    series: [{
+                        type: 'line',
+                        data: data.map(p => p.total_value),
+                        smooth: true,
+                        lineStyle: { color: '#6366f1', width: 2 },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: 'rgba(99,102,241,0.3)' },
+                                { offset: 1, color: 'rgba(99,102,241,0)' },
+                            ]),
+                        },
+                        itemStyle: { color: '#6366f1' },
+                    }],
+                });
+                window.addEventListener('resize', () => chart.resize());
+            });
+        }
+
+        let simPollTimer = null;
+
+        const strategyTypes = [
+            {
+                type: 'rsi', icon: '📉', name: 'RSI Overbought/OversoldStrategy',
+                description: 'When RSI below Buy thresholdBuy（Oversold），Above Sell thresholdSell（Overbought）。Suitable for ranging markets。',
+                defaultParams: { period: 14, buy_threshold: 30, sell_threshold: 70 },
+            },
+            {
+                type: 'macd', icon: '📊', name: 'MACD Golden/Death CrossStrategy',
+                description: 'MACD Line Cross AboveSignalline crossesBuy（Golden Cross），crosses belowSell（Death Cross）。Suitable for trending markets。',
+                defaultParams: { fast: 12, slow: 26, signal: 9 },
+            },
+            {
+                type: 'bollinger', icon: '🎯', name: 'Bollinger BreakoutStrategy',
+                description: 'When price touches lower band,Buy（oversold bounce），when touches upper band,Sell（overbought pullback）。Suitable for mean reversion。',
+                defaultParams: { period: 20, std_dev: 2.0 },
+            },
+            {
+                type: 'grid', icon: '🔲', name: 'Grid TradingStrategy',
+                description: 'When price drops by a certain percentageBuy，when rises by a certain ratio,Sell。Suitable for sideways markets。',
+                defaultParams: { grid_size: 0.02 },
+            },
+        ];
+
+        // API Call
+        async function api(path, options = {}) {
+            try {
+                const res = await fetch(`${API}${path}`, {
+                    headers: { 'Content-Type': 'application/json' },
+                    ...options,
+                });
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({ detail: 'request failed' }));
+                    throw new Error(err.detail || 'request failed');
+                }
+                return await res.json();
+            } catch (e) {
+                console.error('API Error:', e);
+                error.value = e.message || 'API request failed';
+                setTimeout(() => error.value = null, 5000);
+                return null;
+            }
+        }
+
+        // Format helpers
+        function formatPrice(p) {
+            if (p >= 1000) return p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (p >= 1) return p.toFixed(4);
+            return p.toFixed(6);
+        }
+        function formatVolume(v) {
+            if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+            if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+            if (v >= 1e3) return (v / 1e3).toFixed(2) + 'K';
+            return v.toFixed(2);
+        }
+
+        async function loadOverview() { overview.value = await api('/dashboard/overview') || {}; }
+        async function loadStrategies() { strategies.value = await api('/strategies/') || []; }
+        async function loadPairs() { const r = await api('/dashboard/pairs'); pairs.value = r?.pairs || []; }
+
+        async function loadHistory() {
+            historyLoading.value = true;
+            const url = historyFilter.value ? `/history/?record_type=${historyFilter.value}` : '/history/';
+            historyRecords.value = await api(url) || [];
+            historyLoading.value = false;
+        }
+
+        async function deleteHistoryRecord(id) {
+            if (!confirm('Delete this record?')) return;
+            await api(`/history/${id}`, { method: 'DELETE' });
+            await loadHistory();
+        }
+
+        async function clearAllHistory() {
+            if (!confirm('Clear ALL history records? This cannot be undone.')) return;
+            await api('/history/', { method: 'DELETE' });
+            await loadHistory();
+        }
+
+        async function loadTickers() {
+            const r = await api('/dashboard/tickers');
+            if (r?.tickers) {
+                marketTickers.value = r.tickers;
+                marketUpdated.value = new Date().toLocaleTimeString();
+            }
+        }
+
+        async function createStrategy() {
+            const form = createForm.value;
+            if (!form.name.trim()) { error.value = 'Please enterStrategy Name'; return; }
+            if (!form.pairsStr.trim()) { error.value = 'Please enterPairs'; return; }
+            
+            loading.value = true;
+            loadingMessage.value = 'CreateStrategy...';
+            
+            const data = {
+                name: form.name,
+                description: form.description,
+                strategy_type: form.strategy_type,
+                pairs: form.pairsStr.split(',').map(s => s.trim()).filter(Boolean),
+                stake_amount: form.stake_amount,
+                max_open_trades: form.max_open_trades,
+                params: form.params,
+            };
+            
+            const result = await api('/strategies/', { method: 'POST', body: JSON.stringify(data) });
+            loading.value = false;
+            
+            if (result) {
+                showCreateModal.value = false;
+                // ResetForm
+                createForm.value = {
+                    name: '', description: '', strategy_type: 'rsi',
+                    pairsStr: 'BTC/USDT', stake_amount: 100, max_open_trades: 3,
+                    params: { period: 14, buy_threshold: 30, sell_threshold: 70 },
+                };
+                await loadStrategies();
+                await loadOverview();
+            }
+        }
+
+        function updateCreateParams() {
+            const type = createForm.value.strategy_type;
+            if (type === 'rsi') {
+                createForm.value.params = { period: 14, buy_threshold: 30, sell_threshold: 70 };
+            } else if (type === 'macd') {
+                createForm.value.params = { fast: 12, slow: 26, signal: 9 };
+            } else if (type === 'bollinger') {
+                createForm.value.params = { period: 20, std_dev: 2.0 };
+            } else if (type === 'ema_cross') {
+                createForm.value.params = { fast: 9, slow: 21 };
+            } else if (type === 'stochastic') {
+                createForm.value.params = { k_period: 14, d_period: 3, oversold: 20, overbought: 80 };
+            } else if (type === 'momentum') {
+                createForm.value.params = { lookback: 12, threshold: 0.03, atr_period: 14 };
+            } else if (type === 'grid') {
+                createForm.value.params = { grid_size: 0.02 };
+            }
+        }
+
+        async function deleteStrategy(id) {
+            if (!confirm('OKDeleteThisStrategy？')) return;
+            loading.value = true;
+            loadingMessage.value = 'DeleteStrategy...';
+            await api(`/strategies/${id}`, { method: 'DELETE' });
+            loading.value = false;
+            await loadStrategies();
+            await loadOverview();
+        }
+
+        async function startStrategy(id) {
+            loading.value = true;
+            loadingMessage.value = 'StartStrategy...';
+            await api(`/strategies/${id}/start`, { method: 'POST' });
+            loading.value = false;
+            await loadStrategies();
+        }
+
+        async function stopStrategy(id) {
+            loading.value = true;
+            loadingMessage.value = 'StopStrategy...';
+            await api(`/strategies/${id}/stop`, { method: 'POST' });
+            loading.value = false;
+            await loadStrategies();
+        }
+
+        function openBacktest(strategy) {
+            backtestForm.value.strategy_id = strategy.id;
+            currentPage.value = 'backtest';
+        }
+
+        async function runBacktest() {
+            if (!backtestForm.value.strategy_id) { error.value = 'Please select firstStrategy'; return; }
+            backtesting.value = true;
+            loading.value = true;
+            loadingMessage.value = 'RunningBacktest，This may take a while...';
+            btResult.value = null;
+            
+            const r = await api('/backtest/run', {
+                method: 'POST',
+                body: JSON.stringify(backtestForm.value),
+            });
+            
+            btResult.value = r;
+            backtesting.value = false;
+            loading.value = false;
+            
+            await loadOverview();
+            await nextTick();
+            if (r) renderCharts(r);
+        }
+
+        function renderCharts(result) {
+            // Equity Curve
+            const equityEl = document.getElementById('equity-chart');
+            if (equityEl && result.equity_curve && result.equity_curve.length) {
+                const chart1 = echarts.init(equityEl, 'dark');
+                chart1.setOption({
+                    backgroundColor: 'transparent',
+                    tooltip: { trigger: 'axis' },
+                    grid: { left: 60, right: 20, top: 20, bottom: 30 },
+                    xAxis: {
+                        type: 'category',
+                        data: result.equity_curve.map(p => p.date.slice(0, 10)),
+                        axisLabel: { color: '#64748b', fontSize: 10 },
+                        axisLine: { lineStyle: { color: '#1e293b' } },
+                    },
+                    yAxis: {
+                        type: 'value',
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: '${value}' },
+                        splitLine: { lineStyle: { color: 'rgba(99,102,241,0.1)' } },
+                    },
+                    series: [{
+                        type: 'line',
+                        data: result.equity_curve.map(p => p.equity),
+                        smooth: true,
+                        lineStyle: { color: '#6366f1', width: 2 },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: 'rgba(99,102,241,0.3)' },
+                                { offset: 1, color: 'rgba(99,102,241,0)' },
+                            ]),
+                        },
+                        itemStyle: { color: '#6366f1' },
+                    }],
+                });
+            }
+
+            // Monthly Returns
+            const monthlyEl = document.getElementById('monthly-chart');
+            if (monthlyEl && result.monthly_returns && result.monthly_returns.length) {
+                const chart2 = echarts.init(monthlyEl, 'dark');
+                chart2.setOption({
+                    backgroundColor: 'transparent',
+                    tooltip: { trigger: 'axis', formatter: '{b}: {c}%' },
+                    grid: { left: 60, right: 20, top: 20, bottom: 30 },
+                    xAxis: {
+                        type: 'category',
+                        data: result.monthly_returns.map(m => m.month),
+                        axisLabel: { color: '#64748b', fontSize: 10 },
+                        axisLine: { lineStyle: { color: '#1e293b' } },
+                    },
+                    yAxis: {
+                        type: 'value',
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: '{value}%' },
+                        splitLine: { lineStyle: { color: 'rgba(99,102,241,0.1)' } },
+                    },
+                    series: [{
+                        type: 'bar',
+                        data: result.monthly_returns.map(m => ({
+                            value: m.return_pct,
+                            itemStyle: { color: m.return_pct >= 0 ? '#10b981' : '#ef4444' },
+                        })),
+                        barWidth: '60%',
+                    }],
+                });
+            }
+        }
+
+        async function loadMarketData() {
+            loading.value = true;
+            loadingMessage.value = 'Loading real market data...';
+            await loadTickers();
+            const r = await api(`/dashboard/candles?pair=${encodeURIComponent(marketPair.value)}&days=${marketDays.value}`);
+            loading.value = false;
+            
+            await nextTick();
+            const el = document.getElementById('kline-chart');
+            if (!el || !r?.candles) return;
+
+            const chart = echarts.init(el, 'dark');
+            const data = r.candles;
+            const isUp = data.length > 1 && data[data.length - 1].close >= data[data.length - 2].close;
+            const lineColor = isUp ? '#10b981' : '#ef4444';
+
+            chart.setOption({
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'axis',
+                    backgroundColor: 'rgba(15,23,42,0.95)',
+                    borderColor: 'rgba(99,102,241,0.3)',
+                    textStyle: { color: '#e2e8f0', fontSize: 12 },
+                    formatter: function(params) {
+                        const d = params[0];
+                        if (!d) return '';
+                        const idx = d.dataIndex;
+                        const c = data[idx];
+                        return `<b>${c.date}</b><br/>
+                                Open: $${c.open.toLocaleString()}<br/>
+                                High: $${c.high.toLocaleString()}<br/>
+                                Low: $${c.low.toLocaleString()}<br/>
+                                Close: $${c.close.toLocaleString()}<br/>
+                                Volume: ${c.volume.toFixed(2)} BTC`;
+                    },
+                },
+                grid: { left: 80, right: 30, top: 20, bottom: 50 },
+                xAxis: {
+                    type: 'category',
+                    data: data.map(d => d.date),
+                    axisLabel: { color: '#64748b', fontSize: 10, rotate: 30 },
+                    axisLine: { lineStyle: { color: '#1e293b' } },
+                },
+                yAxis: [
+                    {
+                        type: 'value',
+                        position: 'left',
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: '${value}' },
+                        splitLine: { lineStyle: { color: 'rgba(99,102,241,0.08)' } },
+                        scale: true,
+                    },
+                    {
+                        type: 'value',
+                        position: 'right',
+                        axisLabel: { color: '#64748b', fontSize: 10 },
+                        splitLine: { show: false },
+                    },
+                ],
+                dataZoom: [
+                    { type: 'inside', start: 0, end: 100 },
+                    { type: 'slider', start: 0, end: 100, height: 20, bottom: 5, borderColor: 'transparent', backgroundColor: 'rgba(99,102,241,0.05)', fillerColor: 'rgba(99,102,241,0.15)', handleStyle: { color: '#6366f1' } },
+                ],
+                series: [
+                    {
+                        name: 'Close Price',
+                        type: 'line',
+                        data: data.map(d => d.close),
+                        smooth: true,
+                        lineStyle: { color: lineColor, width: 2 },
+                        itemStyle: { color: lineColor },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: isUp ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)' },
+                                { offset: 1, color: isUp ? 'rgba(16,185,129,0)' : 'rgba(239,68,68,0)' },
+                            ]),
+                        },
+                        symbol: 'circle',
+                        symbolSize: 4,
+                    },
+                    {
+                        name: 'Volume',
+                        type: 'bar',
+                        yAxisIndex: 1,
+                        data: data.map((d, i) => ({
+                            value: d.volume,
+                            itemStyle: { color: i > 0 && d.close >= data[i-1].close ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)' },
+                        })),
+                        barWidth: '60%',
+                    },
+                ],
+            });
+
+            // Resize handler
+            window.addEventListener('resize', () => chart.resize());
+        }
+
+        // AI Feature
+        async function generateStrategyWithAI() {
+            if (!aiConfig.value.apiKey) {
+                error.value = 'Please enter API Key';
+                return;
+            }
+            
+            aiGenerating.value = true;
+            aiMessages.value = [];
+            
+            const systemPrompt = `You are a professionalQuant Trading Strategy Advisor。Userwants to create a ${aiConfig.value.riskLevel === 'conservative' ? 'Conservative type' : aiConfig.value.riskLevel === 'moderate' ? 'Moderate' : 'Aggressive type'}TradingStrategy。
+
+Please set ${aiConfig.value.pair} Generate a tradingStrategy，Use ${aiConfig.value.riskLevel} Risk Preferenceence，Initial Capital ${aiConfig.value.capital} USDT。
+
+Please return strategy config in JSON format，containing the following fields：
+{
+  "name": "Strategy Name",
+  "type": "StrategyType (rsi/macd/bollinger/grid)",
+  "description": "StrategyDescription",
+  "params": { "Parameters": "Value" },
+  "code": "Strategy Code brief description"
+}
+
+Also，Please use EnglishExplain your strategy design thinking。`;
+
+            try {
+                const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${aiConfig.value.apiKey}`,
+                        'HTTP-Referer': window.location.origin,
+                    },
+                    body: JSON.stringify({
+                        model: aiConfig.value.model,
+                        messages: [
+                            { role: 'system', content: systemPrompt },
+                            { role: 'user', content: 'Please setIGenerate a tradingStrategy' },
+                        ],
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error('API request failed');
+                }
+
+                const data = await response.json();
+                const content = data.choices[0].message.content;
+                
+                // Trying to extract from response JSON
+                let strategy = null;
+                try {
+                    const jsonMatch = content.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        strategy = JSON.parse(jsonMatch[0]);
+                    }
+                } catch (e) {
+                    console.error('Parse Strategy JSON failed:', e);
+                }
+
+                aiMessages.value.push({
+                    role: 'user',
+                    content: 'Please setIGenerate a tradingStrategy',
+                });
+
+                aiMessages.value.push({
+                    role: 'assistant',
+                    content: content,
+                    strategy: strategy ? JSON.stringify(strategy, null, 2) : null,
+                });
+
+                if (strategy) {
+                    aiStrategyPreview.value = {
+                        name: strategy.name || 'AI Generate Strategy',
+                        type: strategy.type || 'rsi',
+                        description: strategy.description || '',
+                        params: strategy.params || {},
+                        code: strategy.code || '',
+                    };
+                    showAIStrategyModal.value = true;
+                }
+
+            } catch (e) {
+                console.error('AI  GenerateFailed:', e);
+                error.value = 'AI  GenerateFailed: ' + e.message;
+                aiMessages.value.push({
+                    role: 'assistant',
+                    content: 'Sorry，AI Strategy generation failed。Please check API Keyy isNoCorrect，or try again laterRetry。',
+                });
+            } finally {
+                aiGenerating.value = false;
+            }
+        }
+
+        async function sendToAI() {
+            if (!aiInput.value.trim() || aiGenerating.value) return;
+            
+            const userMessage = aiInput.value.trim();
+            aiMessages.value.push({ role: 'user', content: userMessage });
+            aiInput.value = '';
+            
+            if (!aiConfig.value.apiKey) {
+                aiMessages.value.push({
+                    role: 'assistant',
+                    content: 'Please configure your API Key to use AI Feature。',
+                });
+                return;
+            }
+            
+            aiGenerating.value = true;
+            
+            const systemPrompt = `You are a professionalQuant Trading Strategy Advisor。You can help the user：
+1. Explainvarious trading strategies（RSI、MACD、Bollinger、Grid, etc.）
+2. Analyze strategy pros and cons
+3. Provide parameter tuning suggestions
+4. Explain backtest results
+5. Generate StrategyCode
+
+Current Config：
+- Pairs: ${aiConfig.value.pair}
+- Risk Preferenceence: ${aiConfig.value.riskLevel}
+- Initial Capital: ${aiConfig.value.capital} USDT
+
+Please answer in English，keep professional but easy to understand。`;
+
+            try {
+                const messages = [
+                    { role: 'system', content: systemPrompt },
+                    ...aiMessages.value.map(m => ({
+                        role: m.role === 'user' ? 'user' : 'assistant',
+                        content: m.content,
+                    })),
+                ];
+
+                const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${aiConfig.value.apiKey}`,
+                        'HTTP-Referer': window.location.origin,
+                    },
+                    body: JSON.stringify({
+                        model: aiConfig.value.model,
+                        messages,
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error('API request failed');
+                }
+
+                const data = await response.json();
+                const content = data.choices[0].message.content;
+                
+                aiMessages.value.push({
+                    role: 'assistant',
+                    content: content,
+                });
+
+            } catch (e) {
+                console.error('AI ChatFailed:', e);
+                aiMessages.value.push({
+                    role: 'assistant',
+                    content: 'Sorry，AI response failed。Please try again later。',
+                });
+            } finally {
+                aiGenerating.value = false;
+                await nextTick();
+                if (chatContainer.value) {
+                    chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
+                }
+            }
+        }
+
+        function importGeneratedStrategy(codeStr) {
+            try {
+                const strategy = JSON.parse(codeStr);
+                createForm.value = {
+                    name: strategy.name || 'AI Generate Strategy',
+                    description: strategy.description || '',
+                    strategy_type: strategy.type || 'rsi',
+                    pairsStr: aiConfig.value.pair,
+                    stake_amount: 100,
+                    max_open_trades: 3,
+                    params: strategy.params || {},
+                };
+                currentPage.value = 'strategies';
+                showCreateModal.value = true;
+            } catch (e) {
+                error.value = ' ParseStrategyFailed';
+            }
+        }
+
+        function confirmAIStrategy() {
+            const s = aiStrategyPreview.value;
+            createForm.value = {
+                name: s.name,
+                description: s.description,
+                strategy_type: s.type,
+                pairsStr: aiConfig.value.pair,
+                stake_amount: 100,
+                max_open_trades: 3,
+                params: s.params || {},
+            };
+            showAIStrategyModal.value = false;
+            currentPage.value = 'strategies';
+            showCreateModal.value = true;
+        }
+
+        function formatMessage(content) {
+            // Simple Markdown format
+            return content
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/`(.*?)`/g, '<code class="bg-slate-800 px-1 rounded">$1</code>')
+                .replace(/\n/g, '<br>');
+        }
+
+        // Clock
+        function updateTime() {
+            currentTime.value = new Date().toLocaleString('zh-CN', { hour12: false });
+        }
+
+        // Keyboard Shortcuts
+        function handleKeydown(e) {
+            // Ctrl/Cmd + K Open AI Assistant
+            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+                e.preventDefault();
+                currentPage.value = 'ai';
+            }
+            // Esc ClosePopup
+            if (e.key === 'Escape') {
+                showCreateModal.value = false;
+                showAIStrategyModal.value = false;
+            }
+        }
+
+        // Initialize
+        onMounted(async () => {
+            updateTime();
+            setInterval(updateTime, 1000);
+            document.addEventListener('keydown', handleKeydown);
+            
+            // Load data
+            loading.value = true;
+            loadingMessage.value = 'Loading data...';
+            await Promise.all([
+                loadOverview(),
+                loadStrategies(),
+                loadPairs(),
+                loadTickers(),
+            ]);
+            loading.value = false;
+
+            // Auto-refresh tickers every 60s
+            setInterval(loadTickers, 60000);
+        });
+
+        // Toggle page load data
+        watch(currentPage, async (page) => {
+            if (page === 'market') {
+                await loadTickers();
+                await loadMarketData();
+            }
+            if (page === 'dashboard') {
+                await loadTickers();
+                await loadOverview();
+            }
+            if (page === 'history') {
+                await loadHistory();
+            }
+            if (page === 'simulation') {
+                await loadSimStatus();
+                if (simStatus.value.is_running) {
+                    simPollTimer = setInterval(loadSimStatus, 10000);
+                }
+                renderSimEquityChart();
+            } else {
+                clearInterval(simPollTimer);
+            }
+        });
+
+        return {
+            currentPage, currentTime, navItems, currentPageTitle,
+            overview, strategies, btResult, pairs,
+            marketPair, marketDays, marketTickers, marketUpdated, selectedTicker,
+            formatPrice, formatVolume,
+            backtestForm, adjustDateForTimeframe, createForm, showCreateModal, backtesting,
+            strategyTypes,
+            createStrategy, deleteStrategy, startStrategy, stopStrategy,
+            updateCreateParams,
+            openBacktest, runBacktest, loadMarketData, loadTickers,
+            // AI related
+            aiConfig, aiGenerating, aiMessages, aiInput, chatContainer,
+            showAIStrategyModal, aiStrategyPreview,
+            generateStrategyWithAI, sendToAI, importGeneratedStrategy,
+            confirmAIStrategy, formatMessage,
+            // Status Management
+            loading, loadingMessage, error,
+            // History
+            historyRecords, historyFilter, historyLoading,
+            loadHistory, deleteHistoryRecord, clearAllHistory,
+            // Simulation (Paper Trading)
+            simStatus, simForm,
+            startSimulation, stopSimulation, resetSimulation,
+            // Strategy Filters
+            strategyFilter, strategyTypeFilters, strategyStatusFilters, filteredStrategies,
+        };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>
